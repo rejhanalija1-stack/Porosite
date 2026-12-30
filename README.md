@@ -22,6 +22,8 @@ npm run restore -- backups/<file>.json [--apply]   # puts back documents missing
 | `manifest.json`, `icon*.png`, `icon.svg` | PWA manifest and Antracit icons |
 | `scripts/check.mjs` | `npm run lint` |
 | `scripts/backup.mjs`, `scripts/restore.mjs` | Off-device backups of the shared database and missing-only restore |
+| `supabase/drivers.sql` | Drivers: their own license keys and daily lists (run once in Supabase, before publishing the app version that uses it) |
+| `supabase/drivers-undo.sql` | Puts the database functions back to how they were before `drivers.sql` |
 | `supabase/history.sql` | Optional server-side history of every change and delete (run once in Supabase) |
 
 **Every time `index.html` changes, bump `CACHE` in `sw.js`.** The new service worker then installs, and running apps reload into the new version by themselves.
@@ -41,11 +43,33 @@ All colors are CSS variables in `:root` at the top of `index.html`, and dark mod
 
 ## How syncing works
 
-- Each place (`places/<id>`) and each day (`days/<yyyy-mm-dd>` = `{ids, done, pay}`) is one document.
+- Each place (`places/<id>`) and each driver's day (`days/<yyyy-mm-dd>@<driver number>` = `{ids, done, pay}`) is one document. Driver 0 has no suffix (`days/<yyyy-mm-dd>`); those are also the lists from before drivers had their own.
+- **Nobody overwrites anybody.** Every save carries the version it builds on (`base` in `kv_set`). If somebody else saved in between, the database refuses it (`stale`), and the app reads again, merges its change in and repeats. This also holds when several phones share one key. Phones still running an app version from before `drivers.sql` save without this check.
+- The same place can be on several drivers' lists on the same day, each with its own done mark and payment.
 - The app keeps the last server version of every document. It is saved together with the data in one localStorage key (`dergesat`), so the two can never get out of step. A document whose local copy differs from that version has unsent changes. Those are retried, with backoff, until the server accepts them. This survives reloads and offline use.
 - Before writing, the app re-reads the collection and merges field by field (stops, done marks and payments per stop). Changes made at the same time on two phones are both kept.
 - The stop order is computed on the fly from positions and done marks and is never written back. Looking at a day causes no writes.
-- Logging out ("Dil") removes the cached customer data from the device. Logging in with a different license starts from an empty cache.
+- Logging out ("Dil") removes the cached customer data from the device. The cache belongs to a person, not to a key: a new key for the same driver keeps everything, including unsent changes. Another driver starts from an empty cache. An office key also takes over changes a driver had not sent yet.
+
+## Drivers and license keys
+
+License keys live in the Supabase table `licenses`, each with a role:
+
+| Role | Can do |
+| --- | --- |
+| `admin` | Everything, including the *Shoferët* tab |
+| `manager` | Edit places and all drivers' lists, but not delete places or see keys |
+| `driver` | See their own list for each day, mark deliveries and payments, postpone stops |
+
+**Lists.** The office chooses a driver in the dropdown. In *Vendet*, *Cakto te …* gives a place to that driver for the day shown at the top (the arrows change the day). In *Dita* the same dropdown shows that driver's stops, what is done and when, and how far every driver is. A place can be given to several drivers on the same day.
+
+**Keys.** In *Shoferët* the admin adds, renames and removes drivers and changes any key in use, their own included. Admin and manager keys cannot be removed there, and roles can only be changed in Supabase.
+
+- Every driver has a fixed number (`licenses.driver_no`). Lists belong to the number, so a new name or key never touches them. Numbers of removed drivers are not used again.
+- **Changing or removing a key** logs that driver's phone out the next time it reaches the server. Work it had not sent yet stays on the phone and is sent after logging in with the new key.
+- **Keys are never erased.** A removed or replaced key stays in the table with `active = false`. Adding a driver with the same key brings a removed driver back, with their lists. On days with a list, a removed driver stays selectable as *(i fshirë)*.
+- **Three wrong keys lock the connection (IP address) for an hour**, for everyone on that Wi-Fi. Switched-off keys do not count, so changing keys never locks the office out.
+- The database checks every call: a driver key only gets and saves that driver's lists, and only the admin key gets to see keys. Keys are never stored on the admin's device.
 
 ## Data safety (after the 27 Nov incident)
 
@@ -57,7 +81,7 @@ On 27 Nov 2026 every place was deleted from the server by a sync bug. These rule
 - **Every device keeps a trash.** Any place removed from a device stays in its trash for 60 days. Admins open it under *Vendet → Rikthe vende të fshira* and can put places back or download a backup file. If a day lists stops whose place is missing, the day shows a red warning.
 - **Garbage is never "empty".** Any server answer that is not an explicit `{"ok": true}`, such as a Wi-Fi login page, counts as an error. It is never read as "no data" or as "saved".
 - **One window at a time.** If the app is opened in a second window or tab, the first one stops and shows *Hapur në një dritare tjetër*.
-- **License switches keep data.** Switching to another license moves the old copy into the trash and `dergesat_prev` instead of erasing it.
+- **License switches keep data.** A new key for the same driver keeps everything. When somebody else logs in on the phone, the old copy goes into the trash and `dergesat_prev` instead of being erased.
 - **Updates reach every phone.** When a new version is deployed, open apps reload into it as soon as no dialog is in use. Old code does not keep running.
 - **Full storage is reported**, never silently ignored.
 
@@ -70,8 +94,4 @@ On 27 Nov 2026 every place was deleted from the server by a sync bug. These rule
 
 ## Recommended server-side work (Supabase)
 
-The client cannot enforce these. They belong in the RPC functions:
-
-1. **Roles**: the driver role is only hidden in the UI. `kv_set`/`kv_del` should reject writes the role is not allowed to make (for example, drivers editing places or a day's stop list).
-2. **Atomic per-stop updates**: an RPC that sets `done[id]` / `pay[id]` inside a day document (a jsonb merge) would remove the remaining small race window between two phones.
-3. **History size**: `kv_list` returns every day ever recorded. A date-range parameter would keep polling cheap as the history grows.
+- **History size**: `kv_list` returns every day ever recorded. A date-range parameter would keep polling cheap as the history grows.
