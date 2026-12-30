@@ -204,6 +204,16 @@ input[type=checkbox]{accent-color:var(--acc)}
 #other{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--head);color:var(--text);text-align:center}
 #other button{width:100%;min-height:52px;border:0;border-radius:var(--pill);background:var(--acc);color:var(--onacc);font:700 17px/1 var(--ft)}
 
+/* drivers: the dropdown for the office, and the admin's tab with the keys */
+.whobar{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.whobar label{flex:none;margin:0;font-size:15px}
+.whobar select{flex:1;min-width:0;padding-right:44px;font-weight:600;text-overflow:ellipsis;-webkit-appearance:none;appearance:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a949e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 16px center/18px no-repeat}
+.sec-t{margin:22px 2px 10px;font-size:17px;font-weight:700}
+#t3{display:none}
+body.adm #t3{display:block}
+.key,#dv-c{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em}
+.key{color:var(--ink);font-weight:600;font-size:16px;-webkit-user-select:all;user-select:all}
+
 /* roles */
 body.driver .admin-only,body.driver .tabs,body.driver #add,body.driver [data-a="edit"],body.driver [data-a="rm"]{display:none!important}
 body.mgr #f-del{display:none!important}
@@ -226,9 +236,10 @@ body.mgr #f-del{display:none!important}
     <button class="ic" id="next" type="button" aria-label="Dita tjetër"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
   </div>
   <div class="bar"><i id="prog"></i></div>
-  <div class="tabs"><button id="t1" type="button" class="on" aria-pressed="true">Dita</button><button id="t2" type="button" aria-pressed="false">Vendet</button></div>
+  <div class="tabs"><button id="t1" type="button" class="on" aria-pressed="true">Dita</button><button id="t2" type="button" aria-pressed="false">Vendet</button><button id="t3" type="button" aria-pressed="false">Shoferët</button></div>
 </header>
 <main>
+  <div class="whobar" id="whobar" hidden><label for="who" id="who-l">Shoferi</label><select id="who"></select></div>
   <input id="sq" type="search" placeholder="Kërko në vendet e ruajtura…" autocomplete="off" aria-label="Kërko në vendet e ruajtura" hidden>
   <div id="list"></div>
 </main>
@@ -292,6 +303,14 @@ body.mgr #f-del{display:none!important}
   <div class="row mt"><button type="button" class="mapbtn grow" id="rs-all">Rikthe të gjitha</button><button type="button" class="mapbtn grow" id="rs-dl">Shkarko kopjen rezervë</button></div>
   <div class="fr"><button type="button" id="rs-x">Mbyll</button></div>
 </dialog>
+<dialog id="drvdlg" aria-labelledby="dv-t">
+  <h2 id="dv-t">Shofer i ri</h2>
+  <label for="dv-n">Emri</label><input id="dv-n" autocomplete="off" maxlength="60">
+  <label for="dv-c">Kodi i licencës</label>
+  <div class="row"><input id="dv-c" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40"><button type="button" class="mapbtn" id="dv-g">Kod i ri</button></div>
+  <div class="hint" id="dv-s" role="status" aria-live="polite"></div>
+  <div class="fr"><button type="button" class="del" id="dv-del" hidden>Fshi</button><button type="button" id="dv-x">Anulo</button><button type="button" class="sv" id="dv-ok">Ruaj</button></div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -300,7 +319,7 @@ body.mgr #f-del{display:none!important}
 var DN=["E diel","E hënë","E martë","E mërkurë","E enjte","E premte","E shtunë"];
 var MN=["janar","shkurt","mars","prill","maj","qershor","korrik","gusht","shtator","tetor","nëntor","dhjetor"];
 var DEPOT={lat:42.2139,lng:20.7397,name:'Prizren'};
-var LS_DB='dergesat',LS_BASE='dergesat_base',LS_IMP='dergesat_imp',LS_OWNER='dergesat_owner',LK='lic_code',RK='lic_role',LS_ACTIVE='dergesat_active',LS_TRASH='dergesat_trash',LS_PREV='dergesat_prev';
+var LS_DB='dergesat',LS_BASE='dergesat_base',LS_IMP='dergesat_imp',LS_OWNER='dergesat_owner',LK='lic_code',RK='lic_role',LS_ACTIVE='dergesat_active',LS_TRASH='dergesat_trash',LS_PREV='dergesat_prev',LS_ME='dergesat_me',LS_TEAM='dergesat_team',LS_WHO='dergesat_who';
 var API='https://kxesbwziuzyjoyobpgvw.supabase.co/rest/v1/rpc/';
 var API_HEADERS={apikey:'sb_publishable_WgVdMUOR7N9FgJJwz54VtA_4UAPrLuW','Content-Type':'application/json'};
 var LEAFLET_JS='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
@@ -327,7 +346,10 @@ function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'
 function noon(d){var x=new Date(d);x.setHours(12,0,0,0);return x}
 function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x}
 function dayLabel(d){return d.getDate()+' '+MN[d.getMonth()]}
-function isDayKey(k){return /^\d{4}-\d{2}-\d{2}$/.test(k)}
+/* Every driver has an own list for each day: "2026-12-30@3" is the list of driver 3. Driver 0 has the plain
+   "2026-12-30" ids; those are also the lists from before drivers had their own. */
+function isDayKey(k){return /^\d{4}-\d{2}-\d{2}(@[1-9]\d*)?$/.test(k)}
+function listKey(day,no){return no?day+'@'+no:day}
 function fmtEur(n){return Number(n||0).toFixed(2)+' €'}
 /* "25", "25.5", "25,50" -> number; "" or "0" -> null; anything else -> NaN */
 function parseAmt(v){
@@ -347,11 +369,33 @@ function num(v){if(v===null||v===undefined||v==='')return null;var n=Number(v);r
 function str(v){return v==null?'':String(v).trim()}
 function toast(msg){var el=$('toast');el.textContent=msg;el.classList.add('on');clearTimeout(toast.tm);toast.tm=setTimeout(function(){el.classList.remove('on')},2800)}
 function hintBad(el,msg){el.textContent=msg;el.className='hint bad'}
+function copyText(t,msg){
+  var no=function(){var a=document.createElement('textarea'),ok=false;a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?msg:'Nuk u kopjua. Kodi: '+t)};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){toast(msg)},no);else no();
+}
+
+/* ===== Who is using the app, and whose list is on screen =====
+   me: from the login. team: the drivers' names for the office (admin, manager); never their keys.
+   who: number of the driver whose list is shown. For a driver always their own. */
+function readObj(k){var o=null;try{o=JSON.parse(store.get(k)||'null')}catch(e){}return o}
+var me={role:'driver',no:0,name:'',v:0},team=[],who=0,cur=noon(new Date());
+function staff(){return me.role==='admin'||me.role==='manager'}
+function curKey(){return listKey(iso(cur),who)}
+function nameOf(no){for(var i=0;i<team.length;i++)if(team[i].no===no)return team[i].name||'Pa emër';return 'Shofer '+(no+1)}
+function setTeam(l){
+  team=l.filter(function(d){return d&&Number.isSafeInteger(d.no)&&d.no>=0}).map(function(d){return {no:d.no,name:str(d.name),active:d.active!==false}}).sort(function(a,b){return (b.active-a.active)||byName(a,b)});
+}
+/* Drivers in the dropdown: the active ones, and removed ones on days that still have a list of theirs. */
+function choices(){var day=iso(cur);return team.filter(function(d){return d.active||planOf(listKey(day,d.no)).length})}
+/* Other drivers who have this place on the same day (the same place may be given to several drivers). */
+function alsoAt(id,day,no){return team.filter(function(d){return d.no!==no&&planOf(listKey(day,d.no)).indexOf(id)>-1}).map(function(d){return d.name||'Pa emër'})}
+function countOf(k){var ids=planOf(k).filter(byId);return {all:ids.length,done:ids.filter(function(id){return isDone(id,k)}).length}}
 
 /* ===== Data model =====
    db.places: [{id,name,addr,tel,note,amt,lat,lng,temp?,deleted?}]
    db.plans[day]: [placeId...]   db.done[day][placeId]: timestamp   db.pay[day][placeId]: {amt,paid}
-   On the server: collection "places" (one doc per place) and "days" (one doc per day: {ids,done,pay}). */
+   "day" is a list id: the date, plus "@" and the driver's number (see listKey).
+   On the server: collection "places" (one doc per place) and "days" (one doc per driver and day: {ids,done,pay}). */
 var PLACE_KEYS={id:1,name:1,addr:1,tel:1,note:1,amt:1,lat:1,lng:1,temp:1,deleted:1};
 function normPlace(p){
   if(!p||typeof p!=='object')return null;
@@ -416,9 +460,9 @@ function dayKeys(){return uniq(Object.keys(db.plans).concat(Object.keys(db.done)
 function isEmptyDay(v){return !v.ids.length&&!Object.keys(v.done).length&&!Object.keys(v.pay).length}
 function planOf(k){return db.plans[k]||[]}                    /* read-only */
 function planFor(k){return db.plans[k]=db.plans[k]||[]}      /* write path: creates the day */
-function isDone(id,k){return !!(db.done[k||iso(cur)]||{})[id]}
+function isDone(id,k){return !!(db.done[k||curKey()]||{})[id]}
 function getPay(id,k){
-  k=k||iso(cur);var dp=db.pay[k]&&db.pay[k][id];
+  k=k||curKey();var dp=db.pay[k]&&db.pay[k][id];
   if(dp)return {amt:dp.amt>0?Number(dp.amt):null,paid:!!dp.paid};
   var s=byId(id);
   return s&&s.amt>0?{amt:Number(s.amt),paid:false}:{amt:null,paid:false};
@@ -451,7 +495,7 @@ function opt(st,pts,en){
    shortest route from the last finished stop back to Prizren, then stops without a position. */
 var orderMemo={sig:null,ids:[]};
 function dayItems(k){
-  k=k||iso(cur);
+  k=k||curKey();
   var d=db.done[k]||{},items=planOf(k).map(byId).filter(Boolean);
   var sig=k+'|'+items.map(function(s){return s.id+':'+(s.lat==null?'-':s.lat+','+s.lng)+':'+(d[s.id]||0)}).join(';');
   if(orderMemo.sig!==sig){
@@ -469,21 +513,35 @@ function mapsUrl(ch,back,origin){var all=back?ch:ch.slice(0,-1),dest=back?DEPOT:
 function routeParts(go){var out=[],i=0;while(i<go.length){var rem=go.length-i,last=rem<=8,n=last?rem:(rem===9?8:9);out.push({ch:go.slice(i,i+n),back:last,origin:i?loc(go[i-1]):null,from:i+1,to:i+n});i+=n}return out}
 
 /* ===== Rendering ===== */
-var cur=noon(new Date()),tab=1,editId=null,addAfter=false,sel={},q='',armAll=0,lastToday=iso(new Date());
-function render(){
-  var k=iso(cur),today=iso(new Date())===k,h='',list=$('list');
+var tab=1,editId=null,addAfter=false,sel={},q='',armAll=0,lastToday=iso(new Date());
+/* The dropdown is not redrawn while it may be open, except right after a choice. */
+function drawWho(now){
+  var s=$('who'),l=staff()&&tab!==3?choices():[];
+  $('whobar').hidden=!l.length;if(!l.length)return;
+  $('who-l').textContent=tab===1?'Shoferi':'Cakto te';
+  var h=l.map(function(d){var c=countOf(listKey(iso(cur),d.no));
+    return '<option value="'+d.no+'">'+esc(d.name||'Pa emër')+(d.active?'':' (i fshirë)')+' · '+(!c.all?'pa vende':tab===1?c.done+'/'+c.all+' ✓':c.all+(c.all===1?' vend':' vende'))+'</option>'}).join('');
+  if(h!==drawWho.h&&(now||document.activeElement!==s)){s.innerHTML=h;drawWho.h=h}
+  if(drawWho.h===h)s.value=String(who);
+}
+function render(now){
+  if(staff()){var ch=choices();if(ch.length&&!ch.some(function(d){return d.no===who}))who=ch[0].no}
+  var k=curKey(),today=iso(new Date())===iso(cur),h='',list=$('list');
   var ae=document.activeElement,focus=ae&&ae.dataset&&ae.dataset.a&&list.contains(ae)?{a:ae.dataset.a,id:ae.dataset.id||''}:null;
-  $('title').innerHTML=tab===1?esc(DN[cur.getDay()]+', '+dayLabel(cur))+'<small>'+(today?'Sot':cur.getFullYear())+'</small>':'Vendet e ruajtura<small>'+visiblePlaces().length+' vende</small>';
-  $('t1').className=tab===1?'on':'';$('t2').className=tab===2?'on':'';
-  $('t1').setAttribute('aria-pressed',String(tab===1));$('t2').setAttribute('aria-pressed',String(tab===2));
-  $('prev').style.visibility=$('next').style.visibility=tab===1?'visible':'hidden';
-  $('add').textContent=tab===1?'+ Shto në ditë':'+ Vend i ri';
+  var nd3=drv.rows?drv.rows.filter(function(d){return d.role==='driver'}).length:0;
+  /* "Vendet" also shows the day, because places are given to a driver for that day. */
+  $('title').innerHTML=tab!==3?esc(DN[cur.getDay()]+', '+dayLabel(cur))+'<small>'+(today?'Sot':cur.getFullYear())+(tab===2?' · '+visiblePlaces().length+' vende':!staff()&&me.name?' · '+esc(me.name):'')+'</small>'
+    :'Shoferët<small>'+(drv.rows?nd3+(nd3===1?' shofer':' shoferë'):'Kodet e licencës')+'</small>';
+  [1,2,3].forEach(function(n){var b=$('t'+n);b.className=tab===n?'on':'';b.setAttribute('aria-pressed',String(tab===n))});
+  $('prev').style.visibility=$('next').style.visibility=tab!==3?'visible':'hidden';
+  drawWho(now);
+  $('add').textContent=tab===1?'+ Shto në ditë':tab===2?'+ Vend i ri':'+ Shofer i ri';
   $('sq').hidden=tab!==2;
   var lostIds=planOf(k).filter(function(id){return !byId(id)});
   if(tab===1){
     var items=dayItems(k),nd=items.filter(function(s){return isDone(s.id)}).length,remCount=items.length-nd;
     $('prog').style.width=items.length?(nd/items.length*100)+'%':'0';
-    if(!items.length)h='<div class="empty">Asnjë dërgesë për këtë ditë.<br>Shtyp “+ Shto në ditë” dhe zgjidh nga vendet e ruajtura.</div>';
+    if(!items.length)h=emptyDay();
     else{
       var todo=items.filter(function(s){return !isDone(s.id)&&(s.addr||s.lat!=null)});
       if(todo.length){var ps=routeParts(todo);ps.forEach(function(p,i){h+='<a class="route" target="_blank" rel="noopener" href="'+esc(mapsUrl(p.ch,p.back,p.origin))+'">'+(ps.length>1?'Rruga: pjesa '+(i+1)+' nga '+ps.length+' (ndalesat '+p.from+'–'+p.to+(p.back?' + Prizren':'')+')':'Hap rrugën në Maps ('+todo.length+' ndalesa + kthimi në Prizren)')+'</a>'})}
@@ -495,6 +553,11 @@ function render(){
       h+='<div class="pay-sum"><span>'+nd+' nga '+items.length+' të kryera</span>'+(tot>0?'<span>Arkëtuar: <strong>'+fmtEur(paid)+'</strong> / '+fmtEur(tot)+'</span>':'<span>Pagesat: '+fmtEur(0)+'</span>')+'</div>';
       items.forEach(function(s,i){h+=card(s,i,true)});
     }
+  }else if(tab===3){
+    $('prog').style.width='0';
+    if(!drv.rows)h='<div class="empty">'+(drv.err?esc(drv.err)+'</div><button type="button" class="route sec" data-a="drv-load">Provo përsëri</button>':'Po ngarkohet…</div>');
+    else if(!drv.rows.length)h='<div class="empty">Nuk ka asnjë shofer ende.<br>Shtyp “+ Shofer i ri”.</div>';
+    else drv.rows.forEach(function(d,i){if(d.role!=='driver'&&(!i||drv.rows[i-1].role==='driver'))h+='<div class="t sec-t">Kodet e tjera</div>';h+=drvCard(d,i)});
   }else{
     $('prog').style.width='0';
     var all=visiblePlaces(),found=all.filter(function(s){return match(s,q)}).sort(byName);
@@ -508,14 +571,23 @@ function render(){
   if(focus){var n=list.querySelector('[data-a="'+CSS.escape(focus.a)+'"]'+(focus.id?'[data-id="'+CSS.escape(focus.id)+'"]':''));if(n)n.focus({preventScroll:true})}
   if(tab===1&&$('lmap'))initMap();
 }
+/* Nobody has anything here yet: say why, and lead the office to the drivers who do have stops that day. */
+function emptyDay(){
+  if(!staff())return '<div class="empty">Nuk të është caktuar asnjë vend për këtë ditë.</div>';
+  if(!team.length)return '<div class="empty">Asnjë dërgesë për këtë ditë.<br>Shtyp “+ Shto në ditë” dhe zgjidh nga vendet e ruajtura.</div>';
+  return '<div class="empty">'+esc(nameOf(who))+' nuk ka asnjë vend për këtë ditë.<br>Caktoja te “Vendet” ose me “+ Shto në ditë”.</div>'
+    +choices().map(function(d){var c=countOf(listKey(iso(cur),d.no));return d.no!==who&&c.all?'<button type="button" class="route sec" data-a="who" data-id="'+d.no+'">'+esc(d.name||'Pa emër')+': '+c.done+' nga '+c.all+' të kryera</button>':''}).join('');
+}
+function doneLabel(t){var d=new Date(Number(t)),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return '✓ Kryer '+(iso(d)===iso(cur)?'në '+hm:'më '+dayLabel(d)+', '+hm)}
 function card(s,i,day){
   var id=esc(s.id),done=day&&isDone(s.id),p=day?getPay(s.id):{amt:s.amt>0?Number(s.amt):null,paid:false},a='<div class="act">';
   if(day){
     a+='<button type="button" class="ok" data-a="done" data-id="'+id+'">'+(done?'Ktheje':'Kryer ✓')+'</button>';
     a+='<button type="button" class="paybtn'+(p.paid?' paid':'')+'" data-a="pay" data-id="'+id+'">'+(p.amt>0?fmtEur(p.amt)+(p.paid?' ✓':''):'Pagesa €')+'</button>';
   }else{
-    var inD=planOf(iso(cur)).indexOf(s.id)>-1;
-    a+='<button type="button" class="go" data-a="addday" data-id="'+id+'"'+(inD?' disabled':'')+'>'+(inD?'Është në ditë':'Shto në '+dayLabel(cur))+'</button>';
+    var inD=planOf(curKey()).indexOf(s.id)>-1,to=team.length?esc(nameOf(who)):'';
+    a+='<button type="button" class="go" data-a="addday" data-id="'+id+'"'+(inD?' disabled':'')+'>'+(inD?(to?'✓ Te '+to:'Është në ditë'):(to?'Cakto te '+to:'Shto në '+dayLabel(cur)))+'</button>';
+    if(inD&&to)a+='<button type="button" data-a="rm" data-id="'+id+'">Hiqe</button>';
   }
   if(s.addr||s.lat!=null)a+='<a '+(day?'class="go" ':'')+'target="_blank" rel="noopener" href="'+esc('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(s.lat!=null?s.lat+','+s.lng:(s.addr||s.name)))+'">Navigo</a>';
   var tel=telHref(s.tel);if(tel)a+='<a href="'+esc(tel)+'">Telefono</a>';
@@ -523,10 +595,18 @@ function card(s,i,day){
   if(!s.deleted)a+='<button type="button" data-a="edit" data-id="'+id+'">Ndrysho</button>';
   if(day)a+='<button type="button" data-a="rm" data-id="'+id+'">Hiqe</button>';
   a+='</div>';
+  var also=staff()?alsoAt(s.id,iso(cur),who):[],tags=(done?'<span class="tag">'+doneLabel(db.done[curKey()][s.id])+'</span> ':'')+(also.length?'<span class="tag">Edhe te '+esc(also.join(', '))+'</span>':'');
+  if(tags)tags='<div>'+tags+'</div>';
   var badge=p.amt>0?'<div><span class="tag pay-tag'+(day&&p.paid?' paid':'')+'"><b>'+fmtEur(p.amt)+'</b> · '+(day?(p.paid?'Paguar ✓':'Pa paguar'):'Standarde')+'</span></div>':'';
   return '<div class="stop'+(done?' done':'')+'">'+(day?'<div class="n">'+(i+1)+'</div>':'')
-    +'<div class="b"><div class="nm">'+esc(s.name)+(s.deleted?'<span class="tag">I fshirë</span>':'')+'</div>'+(s.addr?'<div class="ad">'+esc(s.addr)+'</div>':'')+(s.note?'<div class="nt">'+esc(s.note)+'</div>':'')+badge
+    +'<div class="b"><div class="nm">'+esc(s.name)+(s.deleted?'<span class="tag">I fshirë</span>':'')+'</div>'+(s.addr?'<div class="ad">'+esc(s.addr)+'</div>':'')+(s.note?'<div class="nt">'+esc(s.note)+'</div>':'')+tags+badge
     +(day&&s.lat==null?'<div class="hint">⚠ Pa pozicion nga Maps: nuk renditet automatikisht</div>':'')+a+'</div></div>';
+}
+
+function drvCard(d,i){
+  var role=d.role==='admin'?'Administrator':d.role==='manager'?'Menaxher':'';
+  return '<div class="stop"><div class="b"><div class="nm">'+esc(d.name||'Pa emër')+(role?'<span class="tag">'+role+'</span>':'')+'</div><div class="ad">Kodi: <b class="key">'+esc(d.code)+'</b></div>'
+    +'<div class="act"><button type="button" data-a="drv-copy" data-id="'+i+'">Kopjo kodin</button><button type="button" data-a="drv-edit" data-id="'+i+'">Ndrysho</button></div></div></div>';
 }
 
 /* ===== Day actions ===== */
@@ -557,46 +637,55 @@ function removeFromDay(id,k){
 }
 $('list').addEventListener('click',function(e){
   var b=e.target.closest('button[data-a]');if(!b||b.disabled)return;
-  var a=b.dataset.a,id=Number(b.dataset.id),k=iso(cur),nx;
+  var a=b.dataset.a,id=Number(b.dataset.id),k=curKey(),nx;
+  if(a==='who'){pickWho(id);return}
   if(a==='share'){openShare();return}
   if(a==='restore'){openRestore();return}
   if(a==='pay'){openPay(id);return}
   if(a==='edit'){var s=byId(id);if(s)openDlg(s);return}
+  if(a==='drv-load'){loadDrivers();return}
+  if(a==='drv-copy'||a==='drv-edit'){var dv=drv.rows&&drv.rows[id];if(dv){if(a==='drv-edit')openDrv(dv);else copyText(dv.code,'Kodi u kopjua.')}return}
   if(a==='tomorrow-all'){
     var rem=dayItems(k).filter(function(s){return !isDone(s.id)});
     if(!rem.length)return;
     if(Date.now()-armAll>=4000){armAll=Date.now();render();setTimeout(function(){if(armAll&&Date.now()-armAll>=4000){armAll=0;render()}},4100);return}
     armAll=0;nx=addDays(cur,1);
-    rem.forEach(function(s){pushToTomorrow(s.id,k,iso(nx))});
+    rem.forEach(function(s){pushToTomorrow(s.id,k,listKey(iso(nx),who))});
     save();render();toast(rem.length+' dërgesa u shtynë për nesër ('+dayLabel(nx)+')');return;
   }
-  if(a==='tomorrow'){nx=addDays(cur,1);pushToTomorrow(id,k,iso(nx));save();render();toast('U shty për nesër ('+dayLabel(nx)+')');return}
+  if(a==='tomorrow'){nx=addDays(cur,1);pushToTomorrow(id,k,listKey(iso(nx),who));save();render();toast('U shty për nesër ('+dayLabel(nx)+')');return}
   if(a==='done'){var d=db.done[k]=db.done[k]||{};if(d[id])delete d[id];else d[id]=Date.now()}
   else if(a==='addday'){var l=planFor(k);if(l.indexOf(id)<0)l.push(id)}
   else if(a==='rm'){if(!removeFromDay(id,k)){render();return}}
   else return;
   save();render();
 });
+function pickWho(no){who=no;armAll=0;store.set(LS_WHO,String(no));render(true)}
+$('who').onchange=function(){pickWho(Number(this.value))};
+$('who').onblur=function(){drawWho()};
+/* Phones can keep the dropdown focused after a choice; any tap elsewhere releases it, so its counts stay current. */
+document.addEventListener('click',function(e){var w=$('who');if(e.target!==w&&document.activeElement===w)w.blur()},true);
 $('prev').onclick=function(){cur=addDays(cur,-1);armAll=0;render()};
 $('next').onclick=function(){cur=addDays(cur,1);armAll=0;render()};
 $('t1').onclick=function(){tab=1;render()};
 $('t2').onclick=function(){tab=2;render()};
+$('t3').onclick=function(){tab=3;loadDrivers()};
 $('sq').addEventListener('input',function(){q=this.value;render()});
-$('add').onclick=function(){if(tab===1)openPick();else{addAfter=false;openDlg(null)}};
+$('add').onclick=function(){if(tab===1)openPick();else if(tab===3)openDrv(null);else{addAfter=false;openDlg(null)}};
 
 /* ===== Pick places for the day ===== */
 var pickDay='';
 function openPick(){
-  pickDay=iso(cur);sel={};['tp-n','tp-a','tp-l','pk-q'].forEach(function(i){$(i).value=''});
+  pickDay=curKey();sel={};['tp-n','tp-a','tp-l','pk-q'].forEach(function(i){$(i).value=''});
   $('tp-s').textContent='';$('tp-s').className='hint';
-  $('pk-t').textContent='Zgjidh vendet për '+dayLabel(cur);
+  $('pk-t').textContent='Zgjidh vendet për '+(team.length?nameOf(who)+', ':'')+dayLabel(cur);
   drawPick();$('pick').showModal();
 }
 function pickCount(){var n=Object.keys(sel).length;$('pk-ok').textContent=n?'Shto ('+n+')':'Shto'}
 function drawPick(){
-  var l=planOf(pickDay||iso(cur)),all=visiblePlaces(),items=all.filter(function(s){return match(s,$('pk-q').value)}).sort(byName);
-  $('pk-l').innerHTML=items.length?items.map(function(s){var inD=l.indexOf(s.id)>-1;
-    return '<label class="pi'+(inD?' in':'')+'"><input type="checkbox" data-id="'+esc(s.id)+'"'+(inD?' checked disabled':(sel[s.id]?' checked':''))+'><div class="b"><div class="nm">'+esc(s.name)+'</div><div class="ad">'+esc(s.addr)+'</div></div></label>'}).join('')
+  var l=planOf(pickDay||curKey()),day=(pickDay||curKey()).slice(0,10),all=visiblePlaces(),items=all.filter(function(s){return match(s,$('pk-q').value)}).sort(byName);
+  $('pk-l').innerHTML=items.length?items.map(function(s){var inD=l.indexOf(s.id)>-1,also=alsoAt(s.id,day,who);
+    return '<label class="pi'+(inD?' in':'')+'"><input type="checkbox" data-id="'+esc(s.id)+'"'+(inD?' checked disabled':(sel[s.id]?' checked':''))+'><div class="b"><div class="nm">'+esc(s.name)+'</div><div class="ad">'+esc(s.addr)+(also.length?(s.addr?' · ':'')+'edhe te '+esc(also.join(', ')):'')+'</div></div></label>'}).join('')
     :'<div class="empty">'+(all.length?'Asnjë vend nuk përputhet me kërkimin.':'Asnjë vend. Shtyp “+ Vend i ri”.')+'</div>';
   pickCount();
 }
@@ -616,7 +705,7 @@ function addFromPick(requireTemp){
   }else if($('tp-n').value.trim()||$('tp-a').value.trim()){
     hintBad(st,'Për vendin vetëm për këtë ditë duhet linku ose koordinatat nga Maps.');$('tp-l').focus();return;
   }
-  var k=pickDay||iso(cur),ids=selectedNotInDay(k);
+  var k=pickDay||curKey(),ids=selectedNotInDay(k);
   if(!ids.length&&!temp){hintBad(st,'Zgjidh të paktën një vend nga lista, ose ngjit link/koordinata.');return}
   var l=planFor(k);ids.forEach(function(id){l.push(id)});
   if(temp){db.places.push(temp);l.push(temp.id)}
@@ -626,7 +715,7 @@ $('pk-ok').onclick=function(){addFromPick(false)};
 $('tp-ok').onclick=function(){addFromPick(true)};
 $('pk-x').onclick=function(){$('pick').close()};
 $('pk-new').onclick=function(){
-  var k=pickDay||iso(cur),ids=selectedNotInDay(k);
+  var k=pickDay||curKey(),ids=selectedNotInDay(k);
   if(ids.length){var l=planFor(k);ids.forEach(function(id){l.push(id)});save();render();toast(ids.length+' vende u shtuan në ditë')}
   $('pick').close();addAfter=true;openDlg(null,k);
 };
@@ -656,7 +745,7 @@ var pLat=null,pLng=null,dlgTok=0;
 var dlgSnap=null,dlgDay='';
 function dlgVals(){return {name:$('f-name').value.trim(),addr:$('f-addr').value.trim(),tel:$('f-tel').value.trim(),amt:$('f-amt').value.trim(),note:$('f-note').value.trim()}}
 function openDlg(s,day){
-  dlgTok++;dlgDay=day||iso(cur);editId=s?s.id:null;$('dt').textContent=s?'Ndrysho vendin':'Vend i ri';
+  dlgTok++;dlgDay=day||curKey();editId=s?s.id:null;$('dt').textContent=s?'Ndrysho vendin':'Vend i ri';
   $('f-name').value=s?s.name:'';$('f-addr').value=s?s.addr:'';$('f-tel').value=s?s.tel:'';$('f-amt').value=s&&s.amt>0?String(s.amt):'';$('f-note').value=s?s.note:'';
   pLat=s&&s.lat!=null?s.lat:null;pLng=s&&s.lat!=null?s.lng:null;$('f-link').value='';
   dlgSnap={v:dlgVals(),lat:pLat,lng:pLng};
@@ -685,7 +774,7 @@ $('f-gps').onclick=function(){
   navigator.geolocation.getCurrentPosition(function(p){if(!live())return;pLat=p.coords.latitude;pLng=p.coords.longitude;showSt()},function(){if(live())showSt('GPS nuk u lejua. Lejoje për këtë faqe ose përdor koordinatat nga Maps.','bad')},{timeout:10000,enableHighAccuracy:true});
 };
 function armDel(b){if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Prek përsëri: fshi';return false}
-function resetDel(){var b=$('f-del');delete b.dataset.sure;b.textContent='Fshi'}
+function resetDel(b){b=b||$('f-del');delete b.dataset.sure;b.textContent='Fshi'}
 $('f-cancel').onclick=function(){$('dlg').close()};
 $('f-del').onclick=function(){
   if(!armDel(this))return;
@@ -694,7 +783,7 @@ $('f-del').onclick=function(){
   if(!s){render();return}
   /* Remove it from today and future days; past days keep it so their history and totals stay correct. */
   Object.keys(db.plans).forEach(function(k){
-    if(k<today)return;
+    if(k.slice(0,10)<today)return;
     var l=db.plans[k],i=l.indexOf(id);
     if(i>-1){l.splice(i,1);if(db.done[k])delete db.done[k][id];if(db.pay[k])delete db.pay[k][id]}
   });
@@ -717,7 +806,7 @@ $('f-save').onclick=function(){
     Object.assign(s,normPlace(Object.assign({},s,ch)));
   }else{
     var p=normPlace(Object.assign({id:newId()},o));
-    db.places.push(p);if(addAfter)planFor(dlgDay||iso(cur)).push(p.id);
+    db.places.push(p);if(addAfter)planFor(dlgDay||curKey()).push(p.id);
   }
   save();$('dlg').close();render();
 };
@@ -730,7 +819,7 @@ function setPaySeg(){
 }
 function openPay(id){
   var s=byId(id);if(!s)return;
-  payId=id;payDay=iso(cur);var p=getPay(id,payDay);
+  payId=id;payDay=curKey();var p=getPay(id,payDay);
   $('py-t').textContent='Pagesa — '+s.name;
   $('py-amt').value=p.amt>0?String(p.amt):'';
   pyPaid=p.paid;setPaySeg();$('paydlg').showModal();
@@ -739,12 +828,12 @@ $('py-unpaid').onclick=function(){pyPaid=false;setPaySeg()};
 $('py-paid').onclick=function(){pyPaid=true;setPaySeg()};
 $('py-cancel').onclick=function(){$('paydlg').close()};
 $('py-clear').onclick=function(){
-  var k=payDay||iso(cur),s=byId(payId),dp=db.pay[k]=db.pay[k]||{};
+  var k=payDay||curKey(),s=byId(payId),dp=db.pay[k]=db.pay[k]||{};
   if(s&&s.amt>0)dp[payId]={amt:0,paid:false};else delete dp[payId];
   save();$('paydlg').close();render();
 };
 $('py-save').onclick=function(){
-  var k=payDay||iso(cur),s=byId(payId),v=parseAmt($('py-amt').value);
+  var k=payDay||curKey(),s=byId(payId),v=parseAmt($('py-amt').value);
   if(Number.isNaN(v)){$('py-amt').focus();toast('Shuma nuk është e vlefshme.');return}
   var dp=db.pay[k]=db.pay[k]||{};
   if(v>0)dp[payId]={amt:v,paid:pyPaid};
@@ -755,7 +844,7 @@ $('py-save').onclick=function(){
 
 /* ===== Share the day's list ===== */
 function shareText(){
-  var it=dayItems(),t='📦 Dërgesat: '+DN[cur.getDay()]+', '+dayLabel(cur)+'\n',tot=0,paid=0;
+  var it=dayItems(),t='📦 Dërgesat: '+(staff()&&team.length?nameOf(who)+', ':'')+DN[cur.getDay()]+', '+dayLabel(cur)+'\n',tot=0,paid=0;
   it.forEach(function(s,i){
     var p=getPay(s.id);if(p.amt>0){tot+=p.amt;if(p.paid)paid+=p.amt}
     t+='\n'+(i+1)+'. '+s.name+(isDone(s.id)?' ✓':'')+'\n';
@@ -782,6 +871,76 @@ $('sh-cp').onclick=function(){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(ta.value).then(ok,no);else no();
 };
 $('sh-sh').onclick=function(){if(navigator.share)navigator.share({text:$('sh-t').value}).catch(function(){});else $('sh-s').textContent='Shpërndarja nuk mbështetet këtu. Përdor WhatsApp, Viber ose Kopjo.'};
+
+/* ===== Drivers and their license keys (admin only) =====
+   The database checks the admin key on every call; hiding the tab is only cosmetic. The list is always
+   read from the server and never stored on this device, because it holds other people's keys. */
+var drv={rows:null,err:'',n:0,old:null,cur:null,busy:false,own:false};
+var KEY_OK=/^[A-Za-z0-9-]{6,40}$/,DRV_NO={name:1,code:1,taken:1,perm:1,locked:1};
+function drvErr(e){
+  return {name:'Shkruaj emrin e shoferit.',code:'Kodi duhet të ketë së paku 6 shkronja (a–z) ose numra, pa hapësira.',taken:'Ky kod është në përdorim. Zgjidh një tjetër.',
+    gone:'Ky shofer u ndryshua ose u fshi ndërkohë. Lista u rifreskua.',perm:'Vetëm administratori mund t\'i menaxhojë shoferët.',locked:'Qasja është bllokuar përkohësisht. Provo më vonë.',
+    404:'Kjo pjesë nuk është aktivizuar ende në databazë.'}[e&&e.code]||'Nuk u krye. Kontrollo internetin dhe provo përsëri.';
+}
+function loadDrivers(){
+  var n=++drv.n;drv.err='';if(tab===3)render();
+  return rpc('lic_list',{lic:LIC}).then(function(o){
+    if(n!==drv.n)return;
+    var l=rows(o).filter(Boolean).map(function(d){return {name:str(d.name),code:String(d.code||''),role:String(d.role||'driver'),no:d.no==null?-1:Number(d.no),active:d.active!==false}});
+    drv.rows=l.filter(function(d){return d.code&&d.active}).sort(function(a,b){return ((a.role!=='driver')-(b.role!=='driver'))||byName(a,b)});
+    setTeam(l.filter(function(d){return d.role==='driver'}));store.set(LS_TEAM,JSON.stringify(team));
+    if(store.get(LS_WHO)===null&&team.length)who=team[0].no;
+  },function(e){
+    if(e&&e.code==='license'){revoked(e);return}
+    if(n===drv.n){drv.rows=null;drv.err=drvErr(e)}
+  }).then(function(){drv.at=Date.now();if(n===drv.n)render()});
+}
+/* No 0/O or 1/I/L: easy to read out loud and to type on a phone. */
+function genKey(){var A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',b=new Uint32Array(8),t='';crypto.getRandomValues(b);for(var i=0;i<8;i++)t+=A.charAt(b[i]%A.length);return t}
+function isOwn(c){return String(c||'').toLowerCase()===LIC.trim().toLowerCase()}
+function drvHint(){
+  var e=$('dv-s'),c=$('dv-c').value.trim(),ch=drv.old!==null&&c.toLowerCase()!==drv.old.toLowerCase();e.className='hint';
+  e.textContent=drv.old===null?'Jepja këtë kod shoferit. E shkruan vetëm herën e parë.'
+    :isOwn(drv.old)?(ch?'⚠ Ky është kodi yt. Shënoje kodin e ri para se ta ruash: të duhet në pajisjet e tua të tjera.':'Ky është kodi yt.')
+    :(ch?'⚠ Kodi i vjetër nuk do të vlejë më. Kush e përdor, del nga aplikacioni dhe duhet ta shkruajë kodin e ri.':'Nëse e ndryshon kodin, kush e përdor duhet ta shkruajë kodin e ri në telefonin e vet.');
+}
+/* Stops from today on that a driver has not done yet. */
+function openStops(no){var t=iso(new Date()),n=0;Object.keys(db.plans).forEach(function(k){if(k.slice(0,10)>=t&&k===listKey(k.slice(0,10),no)){var c=countOf(k);n+=c.all-c.done}});return n}
+function drvBusy(on){drv.busy=on;['dv-ok','dv-del','dv-g'].forEach(function(i){$(i).disabled=on})}
+function openDrv(d){
+  drv.old=d?d.code:null;drv.cur=d;$('dv-t').textContent=!d?'Shofer i ri':d.role==='driver'?'Ndrysho shoferin':'Ndrysho kodin';
+  $('dv-n').value=d?d.name:'';$('dv-c').value=d?d.code:genKey();
+  resetDel($('dv-del'));$('dv-del').hidden=!d||d.role!=='driver';drvBusy(false);drvHint();$('drvdlg').showModal();
+}
+/* The list is read again after every attempt, so after a lost answer it shows what was really saved. */
+function drvSend(fn,b,msg){
+  if(drv.busy)return;
+  drvBusy(true);$('dv-s').className='hint';$('dv-s').textContent='Po ruhet…';
+  /* Changing the key this device is logged in with: switch to the new one as soon as it is saved. */
+  var own=fn==='lic_set'&&b.old_code!==null&&isOwn(b.old_code)&&!isOwn(b.new_code),take=function(){LIC=b.new_code;store.set(LK,LIC)};
+  drv.own=own;
+  return rpc(fn,Object.assign({lic:LIC},b)).then(function(){if(own)take();$('drvdlg').close();toast(msg)},function(e){
+    if(e&&e.code==='license'&&!own){revoked(e);return true}
+    if(e&&e.code==='gone'){$('drvdlg').close();toast(drvErr(e));return}
+    var no=function(){hintBad($('dv-s'),drvErr(e));resetDel($('dv-del'))};
+    if(!own||DRV_NO[e&&e.code])return no();
+    /* The answer got lost: ask the server whether the new key works before going on with the old one. */
+    return checkLicense(b.new_code).then(function(o){if(o&&o.ok){take();$('drvdlg').close();toast(msg)}else no()},no);
+  }).then(function(out){drv.own=false;drvBusy(false);if(!out)return loadDrivers()});
+}
+$('dv-c').oninput=drvHint;
+$('dv-g').onclick=function(){$('dv-c').value=genKey();drvHint()};
+$('dv-x').onclick=function(){$('drvdlg').close()};
+$('dv-ok').onclick=function(){
+  var name=$('dv-n').value.trim(),code=$('dv-c').value.trim(),old=drv.old;
+  if(!name){hintBad($('dv-s'),drvErr({code:'name'}));$('dv-n').focus();return}
+  if(!KEY_OK.test(code)){hintBad($('dv-s'),drvErr({code:'code'}));$('dv-c').focus();return}
+  drvSend('lic_set',{old_code:old,new_code:code,new_name:name},old===null?'Shoferi u shtua. Jepja kodin.':(old.toLowerCase()===code.toLowerCase()?'U ruajt.':isOwn(old)?'Kodi yt u ndryshua.':'Kodi u ndryshua. Jepja kodin e ri.'));
+};
+$('dv-del').onclick=function(){
+  if(!armDel(this)){var os=drv.cur?openStops(drv.cur.no):0;hintBad($('dv-s'),'Kodi i tij nuk do të vlejë më dhe telefoni i tij del nga aplikacioni.'+(os?' Ka ende '+os+(os===1?' ndalesë':' ndalesa')+' pa kryer nga sot e tutje: caktoja dikujt tjetër.':''));return}
+  drvSend('lic_del',{old_code:drv.old},'Shoferi u fshi.');
+};
 
 /* ===== Restore deleted places / download a backup ===== */
 function restoreCandidates(){
@@ -837,7 +996,7 @@ function initMap(){
     loadLeaflet().then(function(){if($('lmap'))initMap()},function(){mapMsg('Harta kërkon internet.')});
     return;
   }
-  var k=iso(cur),pts=[];
+  var k=curKey(),pts=[];
   dayItems(k).forEach(function(s,i){if(s.lat!=null)pts.push({s:s,n:i+1,d:isDone(s.id)})});
   if(LM){
     /* Re-use the existing map (keeps zoom/pan) by moving it into the freshly rendered card. */
@@ -880,17 +1039,17 @@ function initMap(){
    local copy differs from its base has unsent changes: it is retried until the server accepts it,
    and incoming server versions are merged field by field instead of overwriting local edits. */
 var LIC='';
-var sync={on:false,ready:false,synth:false,base:{p:{},d:{}},sent:{p:{},d:{}},force:false,inflight:{},polling:{},wver:{places:0,days:0},initP:null,allP:null,iv:null,outTm:null,retryTm:null,retryN:0,fails:0,warned:false,miss:{p:{},d:{}},revived:{p:{},d:{}},push:{p:{},d:{}},clash:{p:{},d:{}},lost:0,told:0,stuck:false,delOk:false};
+var sync={on:false,ready:false,synth:false,base:{p:{},d:{}},sent:{p:{},d:{}},force:false,inflight:{},polling:{},wver:{places:0,days:0},initP:null,allP:null,iv:null,outTm:null,retryTm:null,retryN:0,fails:0,warned:false,miss:{p:{},d:{}},revived:{p:{},d:{}},push:{p:{},d:{}},clash:{p:{},d:{}},lost:0,told:0,stuck:false,delOk:false,srv:{p:{},d:{}},stale:{}};
 function rpc(fn,body){
   var ctl=new AbortController(),tm=setTimeout(function(){ctl.abort()},15000);
   return fetch(API+fn,{method:'POST',headers:API_HEADERS,body:JSON.stringify(body),signal:ctl.signal})
     .then(function(r){return r.text().then(function(t){
       var o=null;try{o=t?JSON.parse(t):null}catch(e){}
       if(!r.ok){var e1=new Error('HTTP '+r.status);e1.code=r.status;throw e1}
-      if(o&&o.ok===false){var e2=new Error(o.err==='perm'?'Nuk ke leje për këtë veprim.':(o.err==='locked'?'Qasja është bllokuar përkohësisht.':String(o.err)));e2.code=o.err;throw e2}
+      if(o&&o.ok===false){var e2=new Error(o.err==='perm'?'Nuk ke leje për këtë veprim.':(o.err==='locked'?'Qasja është bllokuar përkohësisht.':String(o.err)));e2.code=o.err;e2.lic=body.lic;throw e2}
       /* Anything but an explicit {ok:true} (a Wi-Fi login page, a proxy error, a cut-off answer) is an error.
          It must never be read as "the server has no data" or as "saved". */
-      if(!o||typeof o!=='object'||o.ok!==true||(fn==='kv_list'&&!Array.isArray(o.rows))){var e3=new Error('bad answer');e3.code='bad';throw e3}
+      if(!o||typeof o!=='object'||o.ok!==true||((fn==='kv_list'||fn==='lic_list')&&!Array.isArray(o.rows))){var e3=new Error('bad answer');e3.code='bad';throw e3}
       return o;
     })})
     .finally(function(){clearTimeout(tm)});
@@ -964,7 +1123,10 @@ function confirmSent(t,id,sj){
 }
 /* full = places and days were read together in one round (pullAll/initialPull). Only such reads may
    remove or revive anything, and only after two of them agree. */
+/* The rows exactly as the server returned them last: a save tells the server which version it builds on. */
+function asRead(list){var o={};list.forEach(function(r){if(r)o[r.id]=r.data});return o}
 function applyPlaces(list,full){
+  sync.srv.p=asRead(list);
   var base=sync.base.p,srv={},loc={},next=[],changed=false;
   list.forEach(function(r){var p=r&&normPlace(r.data);if(p&&String(p.id)===String(r.id))srv[p.id]=p});
   db.places.forEach(function(p){loc[p.id]=normPlace(p)});
@@ -983,12 +1145,16 @@ function applyPlaces(list,full){
       /* The server stopped returning a place this device has. Keep it until two complete reads agree. */
       var n=full?(sync.miss.p[id]=(sync.miss.p[id]||0)+1):0;
       if(n>=2){
-        var lost=used[id]||mass;
+        var lost=used[id]||mass,can=staff();
+        /* A driver key may not save places: keep a stop's place for as long as it is on this driver's list,
+           follow the server for the rest. Uploading would only be refused, over and over. */
+        if(!can&&used[id]){next.push(l);return}
         /* Still listed on a day, or many vanished at once: the server lost it (deleting in the app never
            does that). Upload this device's copy again - once per session, so a broken server cannot cause a write loop. */
-        if(lost&&!sync.revived.p[id]){sync.revived.p[id]=1;sync.push.p[id]=1;sync.lost++;next.push(l);return}
+        if(lost&&can&&!sync.revived.p[id]){sync.revived.p[id]=1;sync.push.p[id]=1;sync.lost++;next.push(l);return}
         /* Put back once already: give it a few more reads before following the server. */
-        if(lost&&n<6){next.push(l);return}
+        if(lost&&can&&n>=4&&sync.revived.p[id]===1){sync.revived.p[id]=2;sync.stuck=true}
+        if(lost&&can&&n<6){next.push(l);return}
         /* Deleted on another device (or gone again after being put back): remove it here too, keeping this
            device's copy in the trash so an admin can restore it. */
         trashAdd(l,'server');delete base[id];delete sync.miss.p[id];delete sync.push.p[id];changed=true;return;
@@ -1004,6 +1170,7 @@ function applyPlaces(list,full){
   return changed;
 }
 function applyDays(list,full){
+  sync.srv.d=asRead(list);
   var base=sync.base.d,srv={},changed=false;
   list.forEach(function(r){if(r&&isDayKey(String(r.id)))srv[r.id]=normDay(r.data)});
   uniq(dayKeys().concat(Object.keys(srv),Object.keys(base))).forEach(function(k){
@@ -1019,6 +1186,7 @@ function applyDays(list,full){
          device's copy, and once two complete reads agree upload it again (once per session). */
       var n=full?(sync.miss.d[k]=(sync.miss.d[k]||0)+1):0;
       if(n>=2&&!sync.revived.d[k]&&!isEmptyDay(l)){sync.revived.d[k]=1;sync.push.d[k]=1;sync.lost++}
+      else if(n>=4&&sync.revived.d[k]===1){sync.revived.d[k]=2;sync.stuck=true}
       setDay(k,l);return;
     }
     var r=resolve(base[k],l,s,lj,sj,function(b,l2,s2){b=b||{ids:[],done:{},pay:{}};return normDay({ids:mergeIds(b.ids,l2.ids,s2.ids),done:merge3(b.done,l2.done,s2.done),pay:merge3(b.pay,l2.pay,s2.pay)})});
@@ -1038,7 +1206,7 @@ function initialPull(){
     applyDays(rd,true);applyPlaces(rp,true);persist();
     sync.ready=true;render();
     if(pending().length)syncOut();else netOk();
-  },function(e){if(e&&e.code==='license'){revoked();return}netFail(e,false)})
+  },function(e){if(e&&e.code==='license'){revoked(e);return}netFail(e,false)})
   .finally(function(){sync.initP=null});
   return sync.initP;
 }
@@ -1054,7 +1222,7 @@ function pull(coll){
     if(changed){persist();render()}
     if(pending().some(function(x){return !sync.inflight[x.key]})){if(!sync.retryTm)syncOut()}else netOk();
     return true;
-  },function(e){if(e&&e.code==='license'){revoked();return}netFail(e,false);throw e})
+  },function(e){if(e&&e.code==='license'){revoked(e);return}netFail(e,false);throw e})
   .finally(function(){delete sync.polling[coll]});
   sync.polling[coll]=pr;
   return pr;
@@ -1072,7 +1240,7 @@ function pullAll(){
     if(okP)ch=applyPlaces(rows(res[0]),full)||ch;
     persist();if(ch)render();
     if(pending().some(function(x){return !sync.inflight[x.key]})){if(!sync.retryTm)syncOut()}else netOk();
-  },function(e){if(e&&e.code==='license'){revoked();return}netFail(e,false)})
+  },function(e){if(e&&e.code==='license'){revoked(e);return}netFail(e,false)})
   .finally(function(){sync.allP=null});
   return sync.allP;
 }
@@ -1101,18 +1269,29 @@ function flush(){
     pending().filter(function(x){return !sync.inflight[x.key]&&okc.indexOf(x.coll)>-1}).forEach(write);
   });
 }
+/* With a current database (me.v 2) a save carries the version it builds on, and the server refuses it when somebody
+   else saved in between. Then this device reads again, merges and repeats, so no change can overwrite another one.
+   With an older database the save is confirmed by reading it back (confirmSent). */
 function write(x){
-  var isP=x.coll==='places',bm=isP?sync.base.p:sync.base.d,j=null;
+  var isP=x.coll==='places',t=isP?'p':'d',bm=sync.base[t],j=null;
   if(!x.del){var v=isP?byId(x.id):dayDoc(x.id);if(!v)return;j=canon(isP?normPlace(v):normDay(v))}
+  /* Only if one and the same version is refused three times in a row (so nobody else is saving, the server just
+     compares it differently) it falls back to the old way, so that a change can never get stuck. */
+  var old=sync.stale[x.key],strict=!x.del&&me.v>=2&&!(old&&old.n>=3),body={lic:LIC,coll:x.coll,kid:x.id};
+  if(!x.del)body.d=JSON.parse(j);
+  if(strict)body.base=sync.srv[t][x.id]||{};
   sync.inflight[x.key]=1;sync.wver[x.coll]++;
-  (x.del?rpc('kv_del',{lic:LIC,coll:x.coll,kid:x.id}):rpc('kv_set',{lic:LIC,coll:x.coll,kid:x.id,d:JSON.parse(j)}))
+  rpc(x.del?'kv_del':'kv_set',body)
   .then(function(){
-    var sm=isP?sync.sent.p:sync.sent.d;
-    if(x.del){delete bm[x.id];delete sm[x.id];if(isP)delete db.gone[x.id]}else{sm[x.id]=j;delete sync.push[isP?'p':'d'][x.id]}
+    var sm=sync.sent[t];delete sync.stale[x.key];
+    if(x.del){delete bm[x.id];delete sm[x.id];delete sync.srv[t][x.id];if(isP)delete db.gone[x.id]}
+    else{delete sync.push[t][x.id];if(strict){bm[x.id]=j;delete sm[x.id];sync.srv[t][x.id]=body.d}else sm[x.id]=j}
     saveBase();sync.retryN=0;
   },function(e){
-    if(e&&e.code==='license'){revoked();return}
+    if(e&&e.code==='license'){revoked(e);return}
     if(e&&e.code==='perm'){rejectWrite(x);return}
+    if(e&&e.code==='stale'){var bv=canon(body.base);sync.stale[x.key]={v:bv,n:old&&old.v===bv?old.n+1:1};return}
+    if(strict&&e&&e.code===404){me.v=0;return} /* the database was set back to the version before */
     netFail(e,true);retryLater();
   })
   .then(function(){delete sync.inflight[x.key];sync.wver[x.coll]++;if(!sync.retryTm)syncOut()});
@@ -1126,7 +1305,7 @@ function rejectWrite(x){
     else{var id=Number(x.id);Object.keys(db.plans).forEach(function(k){var l=db.plans[k],i=l.indexOf(id);if(i>-1)l.splice(i,1);if(db.done[k])delete db.done[k][id];if(db.pay[k])delete db.pay[k][id]})}
   }else setDay(x.id,bj?JSON.parse(bj):undefined);
   if(x.coll==='places'){delete db.gone[x.id];delete trash[x.id];saveTrash()}
-  delete (x.coll==='places'?sync.sent.p:sync.sent.d)[x.id];
+  delete (x.coll==='places'?sync.sent.p:sync.sent.d)[x.id];delete (x.coll==='places'?sync.push.p:sync.push.d)[x.id];
   save();render();toast('Nuk ke leje për këtë ndryshim. U kthye gjendja e mëparshme.');
 }
 function retryLater(){
@@ -1176,13 +1355,28 @@ function checkLicense(c){
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
     .finally(function(){clearTimeout(tm)});
 }
-function revoked(){store.del(LK);location.reload()}
-/* Local data belongs to one license; a different license starts from an empty cache. */
-function adoptCache(c){
-  var h=hash(c),o=store.get(LS_OWNER);myOwner=h;
+var NOKEY='Kodi yt nuk vlen më. Kërko kodin e ri nga administratori.';
+/* Answers to requests sent with a key this device has just replaced itself do not count. */
+function revoked(e){
+  if(drv.own||(e&&e.lic!==undefined&&e.lic!==LIC))return;
+  store.del(LK);try{sessionStorage.setItem('dergesat_nokey','1')}catch(x){}location.reload();
+}
+/* The data on this device is tagged with whose it is: "d3" for driver 3, "staff" for the office keys (they all
+   see everything). A new key for the same person keeps the data; anybody else starts from an empty cache.
+   An office key also takes over changes a driver had not sent yet, because it may save every list. */
+function adoptCache(c,o){
+  var h=o.role==='admin'||o.role==='manager'?'staff':'d'+(Number(o.no)||0),was=store.get(LS_OWNER);
+  /* Older app versions tagged it with the key itself, and knew only the shared lists (now driver 0). */
+  var old=was&&!/^(staff|d\d+)$/.test(was),unsent=was&&!sync.synth&&pending().length>0;
+  var same=was===h||(unsent&&(h==='staff'||(old&&h==='d0')))||(old&&was===hash(c));
+  myOwner=h;
   /* No owner recorded (data left by an older version after logout) is treated as foreign too. */
-  if((o&&o!==h)||(!o&&db.places.length))archiveCache();
+  if(!same&&(was||db.places.length)||(was!==h&&same&&!retag(h)))archiveCache();
   store.set(LS_OWNER,h);
+}
+function retag(h){
+  var d=readObj(LS_DB);if(!d)return true;
+  d.owner=h;return store.set(LS_DB,JSON.stringify(d));
 }
 /* Data of another license: start empty, but never destroy it - its places go to the trash and the
    whole old copy is kept, so a license switch cannot lose anything. */
@@ -1211,9 +1405,16 @@ function deactivate(){
   document.body.appendChild(o);setInert(true);
   $('o-go').onclick=function(){location.reload()};
 }
-function applyRole(r){store.set(RK,r||'driver');document.body.classList.toggle('driver',r!=='admin'&&r!=='manager');document.body.classList.toggle('mgr',r==='manager')}
+/* o: the answer to the login, or (offline) what was saved from the last one. */
+function applyRole(o){
+  var r=String(o&&o.role||'driver');me={role:r,no:Number(o&&o.no)||0,name:str(o&&o.name),v:Number(o&&o.v)||0};store.set(LS_ME,JSON.stringify(me));
+  if(staff()){setTeam(readObj(LS_TEAM)||[]);who=Number(store.get(LS_WHO))||0}else{team=[];who=me.no}
+  store.set(RK,r);document.body.classList.toggle('driver',r!=='admin'&&r!=='manager');document.body.classList.toggle('mgr',r==='manager');document.body.classList.toggle('adm',r==='admin')}
 var started=false;
-function startApp(){if(started)return;started=true;claim();render();startSync()}
+function startApp(){
+  if(started)return;started=true;claim();render();startSync();
+  if(staff()){loadDrivers();document.addEventListener('visibilitychange',function(){if(!document.hidden&&sync.on&&Date.now()-(drv.at||0)>6e4)loadDrivers()})}
+}
 function setInert(on){Array.prototype.forEach.call(document.body.children,function(el){if(el.id!=='gate'&&el.id!=='other')el.inert=on})}
 function showGate(msg){
   var g=$('gate');
@@ -1228,7 +1429,7 @@ function showGate(msg){
       busy=true;$('gbtn').disabled=true;$('gmsg').textContent='Po kontrolloj…';
       checkLicense(c).then(function(o){
         if(!o||!o.ok){$('gmsg').textContent=o&&o.err==='locked'?'Shumë tentativa të gabuara. Qasja u bllokua përkohësisht, provo më vonë.':(o&&o.ok===false?'Kodi nuk është i saktë.':'Gabim në server. Provo përsëri.');return}
-        adoptCache(c);store.set(LK,c);LIC=c;applyRole(o.role);
+        adoptCache(c,o);store.set(LK,c);LIC=c;applyRole(o);
         g.remove();setInert(false);startApp();
       }).catch(function(){$('gmsg').textContent='Nuk ka internet. Provo përsëri.'})
       .finally(function(){busy=false;var b=$('gbtn');if(b)b.disabled=false});
@@ -1244,7 +1445,7 @@ $('dil').onclick=function(){
   if(!confirm(n?'Ke '+n+' ndryshime që nuk janë dërguar ende dhe do të humbasin. Të dalësh gjithsesi?':'Të dalësh nga licenca? Të dhënat e klientëve fshihen nga kjo pajisje dhe do të të duhet kodi përsëri.'))return;
   /* Logging out also removes the cached customer data (and its backups) from this device. */
   active=false;
-  [LK,RK,LS_DB,LS_BASE,LS_IMP,LS_OWNER,LS_TRASH,LS_PREV,LS_ACTIVE].forEach(store.del);
+  [LK,RK,LS_DB,LS_BASE,LS_IMP,LS_OWNER,LS_TRASH,LS_PREV,LS_ACTIVE,LS_ME,LS_TEAM,LS_WHO].forEach(store.del);
   location.reload();
 };
 
@@ -1267,15 +1468,16 @@ window.addEventListener('online',function(){if(started&&tab===1&&$('lmap')&&type
 loadBase();
 (function(){
   var c=store.get(LK)||'';
-  if(!c){showGate();return}
-  LIC=c;myOwner=hash(c);
+  if(!c){var nk=null;try{nk=sessionStorage.getItem('dergesat_nokey');sessionStorage.removeItem('dergesat_nokey')}catch(e){}showGate(nk?NOKEY:'');return}
+  LIC=c;
   if(!store.get(LS_OWNER))store.set(LS_OWNER,hash(c)); /* a cache from an older version belongs to the stored license */
+  myOwner=store.get(LS_OWNER)||hash(c);
   checkLicense(c).then(function(o){
-    if(o&&o.ok){adoptCache(c);applyRole(o.role);startApp()}
+    if(o&&o.ok){adoptCache(c,o);applyRole(o);startApp()}
     else if(o&&o.err==='locked')showGate('Qasja është bllokuar përkohësisht. Provo më vonë.');
-    else if(o&&o.ok===false){store.del(LK);showGate('Kodi nuk është më i vlefshëm.')}
+    else if(o&&o.ok===false){store.del(LK);showGate(NOKEY)}
     else throw new Error('unexpected answer');
-  }).catch(function(){applyRole(store.get(RK)||'driver');startApp()});
+  }).catch(function(){var m=readObj(LS_ME)||{},r=store.get(RK)||'driver';applyRole(m.role===r?m:{role:r});startApp()});
 })();
 if('serviceWorker' in navigator)window.addEventListener('load',function(){
   var had=!!navigator.serviceWorker.controller,going=false,last=Date.now();
