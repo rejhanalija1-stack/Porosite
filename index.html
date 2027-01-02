@@ -1472,12 +1472,17 @@ loadBase();
   LIC=c;
   if(!store.get(LS_OWNER))store.set(LS_OWNER,hash(c)); /* a cache from an older version belongs to the stored license */
   myOwner=store.get(LS_OWNER)||hash(c);
+  /* Without an answer about the key, go on with the last login and the data saved on this phone. */
+  var m=readObj(LS_ME)||{},r=store.get(RK)||'driver',saved=function(){applyRole(m.role===r?m:{role:r});startApp()};
   checkLicense(c).then(function(o){
     if(o&&o.ok){adoptCache(c,o);applyRole(o);startApp()}
+    /* The connection is locked (three wrong keys by anybody on it). This phone was logged in before, so its
+       driver can still see the list and go on working; changes are sent when the lock ends. */
+    else if(o&&o.err==='locked'&&m.role===r)saved();
     else if(o&&o.err==='locked')showGate('Qasja është bllokuar përkohësisht. Provo më vonë.');
     else if(o&&o.ok===false){store.del(LK);showGate(NOKEY)}
     else throw new Error('unexpected answer');
-  }).catch(function(){var m=readObj(LS_ME)||{},r=store.get(RK)||'driver';applyRole(m.role===r?m:{role:r});startApp()});
+  }).catch(saved);
 })();
 if('serviceWorker' in navigator)window.addEventListener('load',function(){
   var had=!!navigator.serviceWorker.controller,going=false,last=Date.now();
