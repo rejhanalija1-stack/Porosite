@@ -24,6 +24,7 @@ npm run restore -- backups/<file>.json [--apply]   # puts back documents missing
 | `scripts/backup.mjs`, `scripts/restore.mjs` | Off-device backups of the shared database and missing-only restore |
 | `supabase/drivers.sql` | Drivers: their own license keys and daily lists (run once in Supabase, before publishing the app version that uses it) |
 | `supabase/drivers-undo.sql` | Puts the database functions back to how they were before `drivers.sql` |
+| `supabase/login-lock.sql` | Makes the "three wrong keys" lock count by the caller's real address (applied on 2 Jan 2027) |
 | `supabase/history.sql` | Optional server-side history of every change and delete (run once in Supabase) |
 
 **Every time `index.html` changes, bump `CACHE` in `sw.js`.** The new service worker then installs, and running apps reload into the new version by themselves.
@@ -68,7 +69,7 @@ License keys live in the Supabase table `licenses`, each with a role:
 - Every driver has a fixed number (`licenses.driver_no`). Lists belong to the number, so a new name or key never touches them. Numbers of removed drivers are not used again.
 - **Changing or removing a key** logs that driver's phone out the next time it reaches the server. Work it had not sent yet stays on the phone and is sent after logging in with the new key.
 - **Keys are never erased.** A removed or replaced key stays in the table with `active = false`. Adding a driver with the same key brings a removed driver back, with their lists. On days with a list, a removed driver stays selectable as *(i fshirë)*.
-- **Three wrong keys lock the connection (IP address) for an hour**, for everyone on that Wi-Fi. Switched-off keys do not count, so changing keys never locks the office out.
+- **Three wrong keys lock the connection (IP address) for an hour**, for everyone on that Wi-Fi. The address is the one Cloudflare records (`supabase/login-lock.sql`), so the caller cannot fake it. Switched-off keys do not count, so changing keys never locks the office out. During a lock, phones that were logged in before keep working with their saved list and send their changes when it ends.
 - The database checks every call: a driver key only gets and saves that driver's lists, and only the admin key gets to see keys. Keys are never stored on the admin's device.
 
 ## Data safety (after the 27 Nov incident)
